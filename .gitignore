@@ -1,0 +1,8 @@
+node_modules/
+snow-globe/node_modules/
+snow-globe/.vite/
+snow-globe/dist/.vite/
+_previous/
+preview/_work/
+.DS_Store
+Thumbs.db
