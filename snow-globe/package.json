@@ -1,0 +1,25 @@
+{
+  "name": "winter-snow-globe",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Интерактивный снежный шар на Three.js — одна автономная HTML-страница",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0",
+    "verify": "node scripts/verify.mjs",
+    "capture": "node scripts/capture.mjs",
+    "check": "npm run build && npm run verify"
+  },
+  "dependencies": {
+    "@fontsource/cormorant-garamond": "^5.2.8",
+    "@fontsource/manrope": "^5.2.8",
+    "three": "^0.182.0"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.57.0",
+    "vite": "^7.2.2",
+    "vite-plugin-singlefile": "^2.3.0"
+  }
+}
