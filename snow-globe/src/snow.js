@@ -221,10 +221,14 @@ export function createSnow({ count = 800, reducedMotion = false, seed = 20261224
   let settleAge = 99;
   let manualSettleAge = 99;
   let lastPhase = 'calm';
+  let peakSpeed2 = 0;
+  let wallHits = 0;
+  let maxWallImpact = 0;
+  let floorBounces = 0;
   let elapsed = 0;
   let shakeCount = 0;
   let energy = 0;
-  const strengthScale = reducedMotion ? 0.52 : 1;
+  const strengthScale = reducedMotion ? 0.36 : 0.52;
   const bounds = { minY: groundY, maxY: spawnTop, maxRadius: maxR };
 
   function shake(strength = 1) {
@@ -232,7 +236,11 @@ export function createSnow({ count = 800, reducedMotion = false, seed = 20261224
     swirlTime = 0;
     settleAge = 0;
     manualSettleAge = 99;
-    vortexDuration = reducedMotion ? 2.8 : 3.8;
+    peakSpeed2 = 0;
+    wallHits = 0;
+    maxWallImpact = 0;
+    floorBounces = 0;
+    vortexDuration = reducedMotion ? 2.8 : 3.4;
     shakeCount++;
     energy = k;
     for (let i = 0; i < count; i++) {
@@ -315,17 +323,20 @@ export function createSnow({ count = 800, reducedMotion = false, seed = 20261224
     // В спокойном состоянии и при оседании после встряхивания/жеста снег
     // почти не разгоняется: терминальная скорость ≈0,11 ед./с. Сразу после
     // активной фазы короткий «воздушный амортизатор» гасит оставшуюся
-    // скорость, не добавляя ускорения вниз. Сам вихрь и ручной захват
-    // (active / manualActive) не менялись.
+    // скорость, не добавляя ускорения вниз. Ручной захват (manualActive)
+    // остался прежним.
     const stormCushion = !active && !manualActive && vortexDuration > 0 && settleAge < 1.35;
     const manualCushion = !active && !manualActive && manualSettleAge < 0.9;
     const airCushion = stormCushion || manualCushion;
     lastPhase = active ? 'storm' : manualActive ? 'manual' : airCushion ? 'airCushion' : 'calm';
-    const gravity = active ? -0.86 : manualActive ? -0.24 : -0.052;
+    // Во время активного вихря снежинки почти невесомы: снег поднимается
+    // и перемешивается в верхней части шара, а не осыпается обратно под
+    // действием собственного веса. После вихря его плавно опускает
+    // спокойная гравитация −0,052 и воздушный амортизатор.
+    const gravity = active ? -0.86 * energy * 0.05 : manualActive ? -0.24 : -0.052;
     const drag = Math.exp(-(active ? 0.32 : manualActive ? 0.5 : airCushion ? 1.35 : 0.72) * step);
     const dragY = Math.exp(-(active ? 0.16 : manualActive ? 0.55 : airCushion ? 4.2 : 0.47) * step);
     const flutter = active ? 0.4 : manualActive ? 0.62 : airCushion ? 0.1 : 0.34;
-    const bounceWindow = active && t < 1.32;
     const coupling = 1 - Math.exp(-(2.6 + 1.8 * manualActivity) * step);
     const manualTurb = manualActivity * Math.min(1.65, mSpeed * 0.42);
     const manualLift = manualActivity * Math.min(1.4, mSpeed * 0.35) * 0.32;
@@ -423,8 +434,11 @@ export function createSnow({ count = 800, reducedMotion = false, seed = 20261224
       vy *= dragY;
 
       const speed2 = vx * vx + vy * vy + vz * vz;
-      if (speed2 > 36) {
-        const s = 6 / Math.sqrt(speed2);
+      // Мягкое встряхивание: даже активный вихрь не разгоняет снежинки
+      // быстрее 0,8 ед./с — этого достаточно для подъёма к верху шара.
+      const speedLimit = active ? 0.8 : 6;
+      if (speed2 > speedLimit * speedLimit) {
+        const s = speedLimit / Math.sqrt(speed2);
         vx *= s;
         vy *= s;
         vz *= s;
@@ -446,6 +460,8 @@ export function createSnow({ count = 800, reducedMotion = false, seed = 20261224
         z = nz * maxR;
         const vn = vx * nx + vy * ny + vz * nz;
         if (vn > 0) {
+          wallHits++;
+          if (vn > maxWallImpact) maxWallImpact = vn;
           vx -= 1.5 * vn * nx;
           vy -= 1.5 * vn * ny;
           vz -= 1.5 * vn * nz;
@@ -462,25 +478,21 @@ export function createSnow({ count = 800, reducedMotion = false, seed = 20261224
       const floor = surfaceHeight(x, z) + 0.0045 + sizes[i] * 0.08;
       if (y <= floor) {
         y = floor;
-        if (bounceWindow && vy < 0.38) {
-          vy = 0.42 + sk * 0.58;
-          vx *= 0.72;
-          vz *= 0.72;
+        if (vy < 0) vy = 0;
+        const horizontal2 = vx * vx + vz * vz;
+        if (horizontal2 > 0.028) {
+          const friction = Math.exp(-(manualActive ? 2.8 : active ? 1.9 : 4.2) * step);
+          vx *= friction;
+          vz *= friction;
         } else {
-          if (vy < 0) vy = 0;
-          const horizontal2 = vx * vx + vz * vz;
-          if (horizontal2 > 0.028) {
-            const friction = Math.exp(-(manualActive ? 2.8 : active ? 1.9 : 4.2) * step);
-            vx *= friction;
-            vz *= friction;
-          } else {
-            vx = 0;
-            vz = 0;
-            settled[i] = 1;
-          }
+          vx = 0;
+          vz = 0;
+          settled[i] = 1;
         }
       }
 
+      const speedNow2 = vx * vx + vy * vy + vz * vz;
+      if (speedNow2 > peakSpeed2) peakSpeed2 = speedNow2;
       positions[i3] = x;
       positions[i3 + 1] = y;
       positions[i3 + 2] = z;
@@ -513,6 +525,7 @@ export function createSnow({ count = 800, reducedMotion = false, seed = 20261224
     let fallSpeedSum = 0;
     let fallSpeedN = 0;
     let fallSpeedMax = 0;
+    let speedNowMax = 0;
     for (let i = 0; i < count; i++) {
       const isSettled = Boolean(settled[i]);
       if (isSettled) settledCount++;
@@ -522,6 +535,8 @@ export function createSnow({ count = 800, reducedMotion = false, seed = 20261224
       const z = positions[i * 3 + 2];
       const r = Math.hypot(x, y, z);
       if (r > maxRadius) maxRadius = r;
+      const sp2 = velocities[i * 3] ** 2 + velocities[i * 3 + 1] ** 2 + velocities[i * 3 + 2] ** 2;
+      if (sp2 > speedNowMax) speedNowMax = sp2;
       if (y < minY) minY = y;
       if (y > maxY) maxY = y;
       if (!isSettled) {
@@ -556,6 +571,11 @@ export function createSnow({ count = 800, reducedMotion = false, seed = 20261224
       highAir,
       fallSpeedAvg: fallSpeedN ? fallSpeedSum / fallSpeedN : 0,
       fallSpeedMax,
+      speedMax: Math.sqrt(speedNowMax),
+      speedPeak: Math.sqrt(peakSpeed2),
+      wallHits,
+      maxWallImpact,
+      floorBounces,
     };
   }
 

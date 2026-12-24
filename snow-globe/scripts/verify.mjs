@@ -525,6 +525,10 @@ let shakePeak = {
   maxInnerMinusWall: -Infinity,
   maxHighAir: 0,
   maxLowAir: 0,
+  maxSpeed: 0,
+  maxWallImpact: 0,
+  wallHits: 0,
+  floorBounces: 0,
 };
 const sampleStart = Date.now();
 for (let i = 0; i < 84; i++) {
@@ -560,6 +564,10 @@ for (let i = 0; i < 84; i++) {
   shakePeak.maxInnerMinusWall = Math.max(shakePeak.maxInnerMinusWall, s.snow.innerAir - s.snow.nearWallAir);
   shakePeak.maxHighAir = Math.max(shakePeak.maxHighAir, s.snow.highAir);
   shakePeak.maxLowAir = Math.max(shakePeak.maxLowAir, s.snow.lowAir);
+  shakePeak.maxSpeed = Math.max(shakePeak.maxSpeed, s.snow.speedPeak || s.snow.speedMax || 0);
+  shakePeak.maxWallImpact = Math.max(shakePeak.maxWallImpact, s.snow.maxWallImpact || 0);
+  shakePeak.wallHits = Math.max(shakePeak.wallHits, s.snow.wallHits || 0);
+  shakePeak.floorBounces = Math.max(shakePeak.floorBounces, s.snow.floorBounces || 0);
   if (s.activeClass) shakePeak.shakeActiveSeen = true;
 }
 await page.waitForTimeout(900);
@@ -571,6 +579,21 @@ const zsFirstSecond = shakeSamples.slice(0, 12).map((s) => s.rot.z);
 const positiveRock = Math.max(...zsFirstSecond);
 const negativeRock = Math.min(...zsFirstSecond);
 check('Кнопка «Встряхнуть» запускает активную снежную бурю', shakePeak.inAir > baseSnow.count * 0.8 && shakePeak.minSettled < baseSnow.count * 0.12, `inAir peak ${shakePeak.inAir}/${baseSnow.count}, settled min ${shakePeak.minSettled}`);
+check(
+  'Встряхивание мягкое: скорость снежинок ограничена 0,8 ед./с вместо прежних 4,31',
+  shakePeak.maxSpeed > 0.1 && shakePeak.maxSpeed <= 0.801,
+  `пиковая скорость ${round(shakePeak.maxSpeed, 3)} ед./с`,
+);
+check(
+  'Снег при встряхивании поднимается и перемешивается в верхней части шара',
+  shakePeak.maxHighAir > countD * 0.3 && shakePeak.maxY > 1.4,
+  `highAir peak ${shakePeak.maxHighAir}/${countD}, maxY ${round(shakePeak.maxY, 2)}`,
+);
+check(
+  'Нет града: удары о стекло мягкие, отскоков от снега нет',
+  shakePeak.maxWallImpact < 0.85 && shakePeak.floorBounces === 0 && shakePeak.wallHits < 400,
+  `макс. скорость удара о стекло ${round(shakePeak.maxWallImpact, 3)} ед./с, касаний стекла ${shakePeak.wallHits}, отскоков от земли ${shakePeak.floorBounces}`,
+);
 check(
   'Снежинки поднимаются до верха шара',
   shakePeak.maxY > 1.38 && shakePeak.maxY > baseSnow.maxY + 0.45,
