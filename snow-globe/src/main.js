@@ -203,6 +203,7 @@ async function boot() {
   let lastW = 0;
   let lastH = 0;
   let lastDprApplied = 0;
+  let adaptiveResizePending = false;
 
   function applySize(force = false) {
     const rect = app.getBoundingClientRect();
@@ -286,7 +287,10 @@ async function boot() {
         lastAdapt = now;
         perf.lastAdaptAt = now;
         perf.adaptCount++;
-        applySize(true);
+        // Размер буфера меняем в начале следующего кадра, до render().
+        // Иначе resize очищает canvas уже после отрисовки, и на медленном
+        // устройстве между кадрами видна короткая вспышка/пустой кадр.
+        adaptiveResizePending = true;
         perf.quality = quality;
         perf.dpr = currentDpr;
       }
@@ -298,6 +302,12 @@ async function boot() {
     const rawDt = (now - lastFrame) / 1000;
     lastFrame = now;
     if (document.hidden) return;
+    if (adaptiveResizePending) {
+      adaptiveResizePending = false;
+      applySize(true);
+      perf.quality = quality;
+      perf.dpr = currentDpr;
+    }
     const dt = Math.min(0.05, Math.max(0.0001, rawDt));
     simTime += dt;
 

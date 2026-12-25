@@ -68,7 +68,7 @@ await page.waitForTimeout(350);
 await page.click('#shake-btn');
 await page.waitForTimeout(315);
 await page.screenshot({ path: path.join(previewDir, 'shake.png') });
-await page.waitForTimeout(1800);
+await page.waitForTimeout(1050);
 await page.screenshot({ path: path.join(previewDir, 'snowstorm.png') });
 await desktop.close();
 

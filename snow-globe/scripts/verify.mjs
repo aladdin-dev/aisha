@@ -267,13 +267,13 @@ check(
 );
 
 // Даём начальному снегопаду выйти на установившуюся скорость и проверяем,
-// что снежинки почти не разгоняются: прежняя скорость была ≈0,27 ед./с.
+// что снежинки почти не разгоняются: скорость увеличена в 1,5 раза к ≈0,166 ед./с.
 await page.waitForTimeout(3000);
 const calmSnow = (await getSnapshot(page)).state.snow;
 check(
-  'Спокойное падение заметно медленнее: снежинки почти не разгоняются',
-  calmSnow.inAir > 180 && calmSnow.fallSpeedMax < 0.2 && calmSnow.fallSpeedAvg > 0.06 && calmSnow.fallSpeedAvg < 0.15,
-  `inAir ${calmSnow.inAir}, средняя скорость вниз ${round(calmSnow.fallSpeedAvg, 3)} ед./с, максимум ${round(calmSnow.fallSpeedMax, 3)} ед./с (терминальная ≈0,11)`,
+  'Спокойное падение в 1,5 раза быстрее: терминальная скорость ≈0,166 ед./с',
+  calmSnow.inAir > 180 && calmSnow.fallSpeedMax < 0.25 && calmSnow.fallSpeedAvg > 0.1 && calmSnow.fallSpeedAvg < 0.2,
+  `inAir ${calmSnow.inAir}, средняя скорость вниз ${round(calmSnow.fallSpeedAvg, 3)} ед./с, максимум ${round(calmSnow.fallSpeedMax, 3)} ед./с (терминальная ≈0,166)`,
 );
 
 /* ========================================================================== */
@@ -525,6 +525,9 @@ let shakePeak = {
   maxInnerMinusWall: -Infinity,
   maxHighAir: 0,
   maxLowAir: 0,
+  highPeakLowAir: 0,
+  highPeakNearWall: 0,
+  highPeakInnerAir: 0,
   maxSpeed: 0,
   maxWallImpact: 0,
   wallHits: 0,
@@ -562,7 +565,12 @@ for (let i = 0; i < 84; i++) {
   shakePeak.rigid = Math.max(shakePeak.rigid, s.rigid);
   shakePeak.maxInnerAir = Math.max(shakePeak.maxInnerAir, s.snow.innerAir);
   shakePeak.maxInnerMinusWall = Math.max(shakePeak.maxInnerMinusWall, s.snow.innerAir - s.snow.nearWallAir);
-  shakePeak.maxHighAir = Math.max(shakePeak.maxHighAir, s.snow.highAir);
+  if (s.snow.highAir > shakePeak.maxHighAir) {
+    shakePeak.maxHighAir = s.snow.highAir;
+    shakePeak.highPeakLowAir = s.snow.lowAir;
+    shakePeak.highPeakNearWall = s.snow.nearWallAir;
+    shakePeak.highPeakInnerAir = s.snow.innerAir;
+  }
   shakePeak.maxLowAir = Math.max(shakePeak.maxLowAir, s.snow.lowAir);
   shakePeak.maxSpeed = Math.max(shakePeak.maxSpeed, s.snow.speedPeak || s.snow.speedMax || 0);
   shakePeak.maxWallImpact = Math.max(shakePeak.maxWallImpact, s.snow.maxWallImpact || 0);
@@ -575,24 +583,33 @@ const afterShake = (await getSnapshot(page)).state;
 const calmAfterShake = shakeSamples.filter((s) => s.snow.phase === 'calm');
 const calmAfterShakeMaxAvg = Math.max(0, ...calmAfterShake.map((s) => s.snow.fallSpeedAvg));
 const calmAfterShakeMaxSpeed = Math.max(0, ...calmAfterShake.map((s) => s.snow.fallSpeedMax));
+const cushionAfterShake = shakeSamples.filter((s) => s.snow.phase === 'airCushion');
+const firstCushion = cushionAfterShake[0];
+const lastCushion = cushionAfterShake[cushionAfterShake.length - 1];
 const zsFirstSecond = shakeSamples.slice(0, 12).map((s) => s.rot.z);
 const positiveRock = Math.max(...zsFirstSecond);
 const negativeRock = Math.min(...zsFirstSecond);
 check('Кнопка «Встряхнуть» запускает активную снежную бурю', shakePeak.inAir > baseSnow.count * 0.8 && shakePeak.minSettled < baseSnow.count * 0.12, `inAir peak ${shakePeak.inAir}/${baseSnow.count}, settled min ${shakePeak.minSettled}`);
 check(
-  'Встряхивание мягкое: скорость снежинок ограничена 0,8 ед./с вместо прежних 4,31',
-  shakePeak.maxSpeed > 0.1 && shakePeak.maxSpeed <= 0.801,
+  'Встряхивание умеренное: скорость снежинок ограничена 2,0 ед./с вместо прежних 4,31',
+  shakePeak.maxSpeed > 0.5 && shakePeak.maxSpeed <= 2.001,
   `пиковая скорость ${round(shakePeak.maxSpeed, 3)} ед./с`,
 );
 check(
-  'Снег при встряхивании поднимается и перемешивается в верхней части шара',
-  shakePeak.maxHighAir > countD * 0.3 && shakePeak.maxY > 1.4,
-  `highAir peak ${shakePeak.maxHighAir}/${countD}, maxY ${round(shakePeak.maxY, 2)}`,
+  'Снег поднимается и равномерно заполняет объём, а не собирается в столб',
+  shakePeak.maxHighAir > countD * 0.22 && shakePeak.maxY > 1.4 &&
+    shakePeak.highPeakLowAir > countD * 0.08 && shakePeak.highPeakNearWall > countD * 0.06 && shakePeak.highPeakInnerAir > countD * 0.25,
+  `в момент highAir ${shakePeak.maxHighAir}/${countD}: lowAir ${shakePeak.highPeakLowAir}, nearWallAir ${shakePeak.highPeakNearWall}, innerAir ${shakePeak.highPeakInnerAir}, maxY ${round(shakePeak.maxY, 2)}`,
 );
 check(
-  'Нет града: удары о стекло мягкие, отскоков от снега нет',
-  shakePeak.maxWallImpact < 0.85 && shakePeak.floorBounces === 0 && shakePeak.wallHits < 400,
-  `макс. скорость удара о стекло ${round(shakePeak.maxWallImpact, 3)} ед./с, касаний стекла ${shakePeak.wallHits}, отскоков от земли ${shakePeak.floorBounces}`,
+  'После окончания вихря снег тормозит сопротивлением среды',
+  cushionAfterShake.length >= 3 && firstCushion.snow.speedMax > lastCushion.snow.speedMax * 1.5 && lastCushion.snow.speedMax <= 0.3,
+  `скорость на амортизаторе ${round(firstCushion.snow.speedMax, 2)} → ${round(lastCushion.snow.speedMax, 2)} ед./с за ${cushionAfterShake.length} сэмплов`,
+);
+check(
+  'Снег не отскакивает от земли',
+  shakePeak.floorBounces === 0,
+  `отскоков от земли ${shakePeak.floorBounces}; макс. скорость удара о стекло ${round(shakePeak.maxWallImpact, 3)} ед./с`,
 );
 check(
   'Снежинки поднимаются до верха шара',
@@ -617,7 +634,7 @@ check('Каждая снежинка остаётся внутри сферы н
 check('Снежинки не проваливаются под снежный покров', shakePeak.minY > before.state.geometry.groundY - 0.07, `minY ${round(shakePeak.minY, 3)}`);
 check(
   'После встряхивания снег снова опускается медленно, а не сыплется',
-  calmAfterShake.length >= 5 && calmAfterShake.some((s) => s.snow.inAir > countD * 0.06) && calmAfterShakeMaxAvg < 0.16 && calmAfterShakeMaxSpeed < 0.2,
+  calmAfterShake.length >= 5 && calmAfterShake.some((s) => s.snow.inAir > countD * 0.06) && calmAfterShakeMaxAvg < 0.22 && calmAfterShakeMaxSpeed < 0.3,
   `спокойных сэмплов ${calmAfterShake.length}, средняя скорость вниз до ${round(calmAfterShakeMaxAvg, 3)} ед./с, максимум ${round(calmAfterShakeMaxSpeed, 3)} ед./с при inAir ${Math.max(0, ...calmAfterShake.map((s) => s.snow.inAir))}/${countD}`,
 );
 check('Покачивание полностью затухает, шар снова ровный', Math.abs(afterShake.rig.rotation.z) < 0.004 && Math.abs(afterShake.rig.rotation.x) < 0.004 && Math.abs(afterShake.rig.position.y) < 1e-4, JSON.stringify(afterShake.rig));

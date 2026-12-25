@@ -158,7 +158,7 @@ export function createSnow({ count = 800, reducedMotion = false, seed = 20261224
       positions[i3 + 1] = Math.min(y, spawnTop + 0.16);
       positions[i3 + 2] = z;
       velocities[i3] = (random() - 0.5) * 0.1;
-      velocities[i3 + 1] = -(0.06 + random() * 0.09);
+      velocities[i3 + 1] = -(0.09 + random() * 0.135);
       velocities[i3 + 2] = (random() - 0.5) * 0.1;
     }
   }
@@ -228,7 +228,7 @@ export function createSnow({ count = 800, reducedMotion = false, seed = 20261224
   let elapsed = 0;
   let shakeCount = 0;
   let energy = 0;
-  const strengthScale = reducedMotion ? 0.36 : 0.52;
+  const strengthScale = reducedMotion ? 0.52 : 1;
   const bounds = { minY: groundY, maxY: spawnTop, maxRadius: maxR };
 
   function shake(strength = 1) {
@@ -240,7 +240,7 @@ export function createSnow({ count = 800, reducedMotion = false, seed = 20261224
     wallHits = 0;
     maxWallImpact = 0;
     floorBounces = 0;
-    vortexDuration = reducedMotion ? 2.8 : 3.4;
+    vortexDuration = reducedMotion ? 2.8 : 3.8;
     shakeCount++;
     energy = k;
     for (let i = 0; i < count; i++) {
@@ -314,14 +314,19 @@ export function createSnow({ count = 800, reducedMotion = false, seed = 20261224
     let lift = 0;
     let swirlOmega = 0;
     let turbAmp = 0;
+    let wind = 0;
     if (active) {
-      lift = 1.42 * Math.exp(-t * 1.85) * energy * rmFactor;
-      swirlOmega = 1.72 * Math.exp(-t * 0.32) * energy * rmFactor;
-      turbAmp = 2.05 * Math.exp(-t * 0.28) * energy * (reducedMotion ? 0.62 : 1);
+      // Ветер стихает плавно за секунду до конца вихря: частицы перестают
+      // получать энергию и тормозятся сопротивлением, а не летят дальше.
+      const rawWind = Math.max(0, Math.min(1, (vortexDuration - t) / 1.0));
+      wind = rawWind * rawWind * (3 - 2 * rawWind);
+      lift = 1.42 * Math.exp(-t * 1.85) * energy * rmFactor * wind;
+      swirlOmega = 1.72 * Math.exp(-t * 0.32) * energy * rmFactor * wind;
+      turbAmp = 2.05 * Math.exp(-t * 0.28) * energy * (reducedMotion ? 0.62 : 1) * wind;
     }
 
     // В спокойном состоянии и при оседании после встряхивания/жеста снег
-    // почти не разгоняется: терминальная скорость ≈0,11 ед./с. Сразу после
+    // почти не разгоняется: терминальная скорость ≈0,166 ед./с. Сразу после
     // активной фазы короткий «воздушный амортизатор» гасит оставшуюся
     // скорость, не добавляя ускорения вниз. Ручной захват (manualActive)
     // остался прежним.
@@ -329,14 +334,14 @@ export function createSnow({ count = 800, reducedMotion = false, seed = 20261224
     const manualCushion = !active && !manualActive && manualSettleAge < 0.9;
     const airCushion = stormCushion || manualCushion;
     lastPhase = active ? 'storm' : manualActive ? 'manual' : airCushion ? 'airCushion' : 'calm';
-    // Во время активного вихря снежинки почти невесомы: снег поднимается
-    // и перемешивается в верхней части шара, а не осыпается обратно под
-    // действием собственного веса. После вихря его плавно опускает
-    // спокойная гравитация −0,052 и воздушный амортизатор.
-    const gravity = active ? -0.86 * energy * 0.05 : manualActive ? -0.24 : -0.052;
-    const drag = Math.exp(-(active ? 0.32 : manualActive ? 0.5 : airCushion ? 1.35 : 0.72) * step);
-    const dragY = Math.exp(-(active ? 0.16 : manualActive ? 0.55 : airCushion ? 4.2 : 0.47) * step);
-    const flutter = active ? 0.4 : manualActive ? 0.62 : airCushion ? 0.1 : 0.34;
+    // В активном вихре действует полная сила тяжести −0,86; к концу вихря
+    // wind плавно убирает подъём, турбулентность и вихревое поле и возвращает
+    // спокойную гравитацию −0,078, а сопротивление растёт до уровня
+    // воздушного амортизатора. Поэтому снег тормозит до остановки вихря.
+    const gravity = active ? -0.078 - 0.782 * wind : manualActive ? -0.24 : -0.078;
+    const drag = Math.exp(-(active ? 0.32 + (1 - wind) * 1.03 : manualActive ? 0.5 : airCushion ? 1.35 : 0.72) * step);
+    const dragY = Math.exp(-(active ? 0.16 + (1 - wind) * 4.04 : manualActive ? 0.55 : airCushion ? 4.2 : 0.47) * step);
+    const flutter = active ? 0.4 + (1 - wind) * -0.3 : manualActive ? 0.62 : airCushion ? 0.1 : 0.34;
     const coupling = 1 - Math.exp(-(2.6 + 1.8 * manualActivity) * step);
     const manualTurb = manualActivity * Math.min(1.65, mSpeed * 0.42);
     const manualLift = manualActivity * Math.min(1.4, mSpeed * 0.35) * 0.32;
@@ -434,9 +439,9 @@ export function createSnow({ count = 800, reducedMotion = false, seed = 20261224
       vy *= dragY;
 
       const speed2 = vx * vx + vy * vy + vz * vz;
-      // Мягкое встряхивание: даже активный вихрь не разгоняет снежинки
-      // быстрее 0,8 ед./с — этого достаточно для подъёма к верху шара.
-      const speedLimit = active ? 0.8 : 6;
+      // Умеренное встряхивание: активный вихрь не разгоняет снежинки
+      // быстрее 2,0 ед./с (в спокойном режиме лимит прежний — 6).
+      const speedLimit = active ? 2 : 6;
       if (speed2 > speedLimit * speedLimit) {
         const s = speedLimit / Math.sqrt(speed2);
         vx *= s;
