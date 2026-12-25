@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLOBE } from './config.js';
 import { terrainHeight, surfaceHeight } from './terrain.js';
 import { rng } from './textures.js';
+import { SNOW_TUNING_DEFAULTS, normalizeSnowTuning } from './tuning.js';
 
 const TAU = Math.PI * 2;
 
@@ -91,8 +92,9 @@ function glintMaterial(glowTexture) {
  * граница стекла и простая поверхность столкновений. Физика считается на CPU,
  * но на 800 частиц это меньше 0,15 мс на кадр.
  */
-export function createSnow({ count = 800, reducedMotion = false, seed = 20261224 } = {}) {
+export function createSnow({ count = 800, reducedMotion = false, seed = 20261224, tuning = SNOW_TUNING_DEFAULTS } = {}) {
   const random = rng(seed);
+  let tune = normalizeSnowTuning(tuning);
   const positions = new Float32Array(count * 3);
   const velocities = new Float32Array(count * 3);
   const sizes = new Float32Array(count);
@@ -158,7 +160,7 @@ export function createSnow({ count = 800, reducedMotion = false, seed = 20261224
       positions[i3 + 1] = Math.min(y, spawnTop + 0.16);
       positions[i3 + 2] = z;
       velocities[i3] = (random() - 0.5) * 0.1;
-      velocities[i3 + 1] = -(0.09 + random() * 0.135);
+      velocities[i3 + 1] = -(0.09 + random() * 0.135) * tune.fallSpeed;
       velocities[i3 + 2] = (random() - 0.5) * 0.1;
     }
   }
@@ -232,7 +234,7 @@ export function createSnow({ count = 800, reducedMotion = false, seed = 20261224
   const bounds = { minY: groundY, maxY: spawnTop, maxRadius: maxR };
 
   function shake(strength = 1) {
-    const k = strength * strengthScale;
+    const k = strength * strengthScale * tune.shakePower;
     swirlTime = 0;
     settleAge = 0;
     manualSettleAge = 99;
@@ -240,7 +242,7 @@ export function createSnow({ count = 800, reducedMotion = false, seed = 20261224
     wallHits = 0;
     maxWallImpact = 0;
     floorBounces = 0;
-    vortexDuration = reducedMotion ? 2.8 : 3.8;
+    vortexDuration = reducedMotion ? Math.min(tune.vortexSeconds, 2.8) : tune.vortexSeconds;
     shakeCount++;
     energy = k;
     for (let i = 0; i < count; i++) {
@@ -316,9 +318,10 @@ export function createSnow({ count = 800, reducedMotion = false, seed = 20261224
     let turbAmp = 0;
     let wind = 0;
     if (active) {
-      // Ветер стихает плавно за секунду до конца вихря: частицы перестают
-      // получать энергию и тормозятся сопротивлением, а не летят дальше.
-      const rawWind = Math.max(0, Math.min(1, (vortexDuration - t) / 1.0));
+      // Ветер стихает плавно заданное число секунд до конца вихря: частицы
+      // перестают получать энергию и тормозятся сопротивлением.
+      const windDown = Math.max(0.1, Math.min(tune.windDownSeconds, vortexDuration * 0.5));
+      const rawWind = Math.max(0, Math.min(1, (vortexDuration - t) / windDown));
       wind = rawWind * rawWind * (3 - 2 * rawWind);
       lift = 1.42 * Math.exp(-t * 1.85) * energy * rmFactor * wind;
       swirlOmega = 1.72 * Math.exp(-t * 0.32) * energy * rmFactor * wind;
@@ -326,21 +329,24 @@ export function createSnow({ count = 800, reducedMotion = false, seed = 20261224
     }
 
     // В спокойном состоянии и при оседании после встряхивания/жеста снег
-    // почти не разгоняется: терминальная скорость ≈0,166 ед./с. Сразу после
+    // почти не разгоняется: при 1× терминальная скорость ≈0,166 ед./с. Сразу после
     // активной фазы короткий «воздушный амортизатор» гасит оставшуюся
     // скорость, не добавляя ускорения вниз. Ручной захват (manualActive)
     // остался прежним.
     const stormCushion = !active && !manualActive && vortexDuration > 0 && settleAge < 1.35;
-    const manualCushion = !active && !manualActive && manualSettleAge < 0.9;
+    const manualCushion = !active && !manualActive && manualSettleAge < tune.gestureDampingSeconds;
     const airCushion = stormCushion || manualCushion;
     lastPhase = active ? 'storm' : manualActive ? 'manual' : airCushion ? 'airCushion' : 'calm';
     // В активном вихре действует полная сила тяжести −0,86; к концу вихря
     // wind плавно убирает подъём, турбулентность и вихревое поле и возвращает
-    // спокойную гравитацию −0,078, а сопротивление растёт до уровня
-    // воздушного амортизатора. Поэтому снег тормозит до остановки вихря.
-    const gravity = active ? -0.078 - 0.782 * wind : manualActive ? -0.24 : -0.078;
-    const drag = Math.exp(-(active ? 0.32 + (1 - wind) * 1.03 : manualActive ? 0.5 : airCushion ? 1.35 : 0.72) * step);
-    const dragY = Math.exp(-(active ? 0.16 + (1 - wind) * 4.04 : manualActive ? 0.55 : airCushion ? 4.2 : 0.47) * step);
+    // спокойную гравитацию (масштабированную скоростью падения), а
+    // сопротивление растёт до амортизатора (масштабированного «силой торможения»).
+    const calmGravity = -0.078 * tune.fallSpeed;
+    const cushionDragX = 0.72 + (1.35 - 0.72) * tune.damping;
+    const cushionDragY = 0.47 + (4.2 - 0.47) * tune.damping;
+    const gravity = active ? calmGravity + (-0.86 - calmGravity) * wind : manualActive ? -0.24 : calmGravity;
+    const drag = Math.exp(-(active ? 0.32 + (1 - wind) * (cushionDragX - 0.32) : manualActive ? 0.5 : airCushion ? cushionDragX : 0.72) * step);
+    const dragY = Math.exp(-(active ? 0.16 + (1 - wind) * (cushionDragY - 0.16) : manualActive ? 0.55 : airCushion ? cushionDragY : 0.47) * step);
     const flutter = active ? 0.4 + (1 - wind) * -0.3 : manualActive ? 0.62 : airCushion ? 0.1 : 0.34;
     const coupling = 1 - Math.exp(-(2.6 + 1.8 * manualActivity) * step);
     const manualTurb = manualActivity * Math.min(1.65, mSpeed * 0.42);
@@ -441,7 +447,7 @@ export function createSnow({ count = 800, reducedMotion = false, seed = 20261224
       const speed2 = vx * vx + vy * vy + vz * vz;
       // Умеренное встряхивание: активный вихрь не разгоняет снежинки
       // быстрее 2,0 ед./с (в спокойном режиме лимит прежний — 6).
-      const speedLimit = active ? 2 : 6;
+      const speedLimit = active ? tune.vortexMaxSpeed : 6;
       if (speed2 > speedLimit * speedLimit) {
         const s = speedLimit / Math.sqrt(speed2);
         vx *= s;
@@ -584,6 +590,15 @@ export function createSnow({ count = 800, reducedMotion = false, seed = 20261224
     };
   }
 
+  function getTuning() {
+    return { ...tune };
+  }
+
+  function setTuning(next) {
+    tune = normalizeSnowTuning(next);
+    return getTuning();
+  }
+
   return {
     group,
     points,
@@ -595,6 +610,8 @@ export function createSnow({ count = 800, reducedMotion = false, seed = 20261224
     shake,
     update,
     getStats,
+    getTuning,
+    setTuning,
     bounds,
   };
 }

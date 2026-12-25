@@ -731,6 +731,125 @@ check('Пропорции шара стабильны на всех размер
 await desktopContext.close();
 
 /* ========================================================================== */
+/*                       DESKTOP: НАСТРОЙКИ СНЕГА НА СТРАНИЦЕ                  */
+/* ========================================================================== */
+
+const settingsContext = await browser.newContext({
+  viewport: { width: 1440, height: 900 },
+  deviceScaleFactor: 1,
+  locale: 'ru-RU',
+});
+const settingsPage = await settingsContext.newPage();
+const settingsWire = wirePage(settingsPage, 'settings');
+await settingsPage.goto(distUrl, { waitUntil: 'load', timeout: 60000 });
+await waitReady(settingsPage);
+const defaultTuning = {
+  fallSpeed: 1,
+  shakePower: 1,
+  vortexMaxSpeed: 2,
+  vortexSeconds: 3.8,
+  windDownSeconds: 1,
+  damping: 1,
+  gestureDampingSeconds: 0.9,
+};
+const sameTuning = (actual, expected) =>
+  Object.keys(expected).length === Object.keys(actual).length && Object.keys(expected).every((k) => actual[k] === expected[k]);
+const settingLabels = await settingsPage.locator('#settings-fields .setting__label').allTextContents();
+const settingHints = await settingsPage.locator('#settings-fields .setting__hint').count();
+const setSetting = async (page, key, value) => {
+  await page.locator(`#setting-${key}`).evaluate((el, v) => {
+    el.value = String(v);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  }, value);
+  await page.waitForTimeout(80);
+};
+
+check('Настройки снега: при первом открытии действуют значения по умолчанию', sameTuning((await getSnapshot(settingsPage)).state.tuning, defaultTuning), JSON.stringify((await getSnapshot(settingsPage)).state.tuning));
+await settingsPage.click('#settings-btn');
+await sleep(220);
+const settingsOpenState = (await getSnapshot(settingsPage)).state;
+check(
+  'Кнопка «Настройки снега» открывает диалог, а не меняет сцену',
+  settingsOpenState.settingsOpen && (await settingsPage.locator('#settings-dialog').evaluate((el) => el.open)) && (await settingsPage.getAttribute('#settings-btn', 'aria-expanded')) === 'true',
+  `open ${settingsOpenState.settingsOpen}, expanded ${await settingsPage.getAttribute('#settings-btn', 'aria-expanded')}`,
+);
+check(
+  'В панели семь понятных ползунков и нет количества, размера и отскока',
+  settingLabels.length === 7 && settingHints === 7 &&
+    settingLabels[0] === 'Скорость падения' && settingLabels[1] === 'Сила встряхивания' &&
+    settingLabels[2] === 'Максимальная скорость вихря' && settingLabels[3] === 'Длительность встряхивания' &&
+    settingLabels[4] === 'Плавность остановки вихря' && settingLabels[5] === 'Сила торможения' &&
+    settingLabels[6] === 'Торможение после ручного жеста' && !settingLabels.some((label) => /количеств|размер|отскок/i.test(label)),
+  settingLabels.join(' | '),
+);
+
+await setSetting(settingsPage, 'fallSpeed', 1.5);
+const fastLabel = await settingsPage.locator('#setting-value-fallSpeed').textContent();
+check(
+  'Ползунок «Скорость падения» показывает ×1,5 и новую терминальную скорость',
+  (await settingsPage.locator('#setting-fallSpeed').inputValue()) === '1.5' && fastLabel.includes('×1,50') && fastLabel.includes('0,249') &&
+    (await getSnapshot(settingsPage)).state.tuning.fallSpeed === 1.5,
+  fastLabel,
+);
+await settingsPage.click('#settings-close');
+await sleep(300);
+check('Диалог настроек закрывается и возвращает aria-expanded = false', !(await getSnapshot(settingsPage)).state.settingsOpen && (await settingsPage.getAttribute('#settings-btn', 'aria-expanded')) === 'false');
+await sleep(2400);
+const fastSnow = (await getSnapshot(settingsPage)).state.snow;
+check(
+  'Скорость падения 1,5× сразу меняет физику снежинок',
+  fastSnow.inAir > 20 && fastSnow.fallSpeedAvg > 0.19 && fastSnow.fallSpeedMax < 0.32,
+  `inAir ${fastSnow.inAir}, средняя вниз ${round(fastSnow.fallSpeedAvg, 3)}, максимум ${round(fastSnow.fallSpeedMax, 3)} ед./с`,
+);
+
+await settingsPage.click('#settings-btn');
+await sleep(200);
+await setSetting(settingsPage, 'fallSpeed', 1);
+await setSetting(settingsPage, 'shakePower', 0.75);
+await setSetting(settingsPage, 'vortexMaxSpeed', 1.2);
+await setSetting(settingsPage, 'vortexSeconds', 2);
+await setSetting(settingsPage, 'windDownSeconds', 0.6);
+await setSetting(settingsPage, 'damping', 1.3);
+await setSetting(settingsPage, 'gestureDampingSeconds', 1.2);
+const customTuning = { fallSpeed: 1, shakePower: 0.75, vortexMaxSpeed: 1.2, vortexSeconds: 2, windDownSeconds: 0.6, damping: 1.3, gestureDampingSeconds: 1.2 };
+const customSnap = (await getSnapshot(settingsPage)).state;
+check(
+  'Остальные ползунки меняют свои параметры и помечают изменённые настройки',
+  sameTuning(customSnap.tuning, customTuning) && (await settingsPage.locator('#settings-btn').evaluate((el) => el.classList.contains('has-custom'))),
+  JSON.stringify(customSnap.tuning),
+);
+await settingsPage.click('#settings-close');
+await sleep(500);
+await settingsPage.click('#shake-btn');
+await settingsPage.waitForFunction(() => window.__SNOW_GLOBE__.getState().snow.phase === 'storm', null, { timeout: 5000, polling: 30 });
+const customShakeStart = Date.now();
+await settingsPage.waitForFunction(() => window.__SNOW_GLOBE__.getState().snow.phase !== 'storm', null, { timeout: 5000, polling: 30 });
+const customShakeMs = Date.now() - customShakeStart;
+const customShake = (await getSnapshot(settingsPage)).state.snow;
+check(
+  'Настройки встряхивания применяются: 2,0 с, потолок скорости 1,2 ед./с',
+  customShakeMs >= 1500 && customShakeMs <= 3000 && customShake.speedPeak <= 1.201,
+  `активная фаза ${customShakeMs} мс, speedPeak ${round(customShake.speedPeak, 3)} ед./с`,
+);
+
+await settingsPage.reload({ waitUntil: 'load' });
+await waitReady(settingsPage);
+const reloadedSnap = (await getSnapshot(settingsPage)).state;
+check('Настройки сохраняются после перезагрузки страницы', sameTuning(reloadedSnap.tuning, customTuning) && (await settingsPage.locator('#settings-btn').evaluate((el) => el.classList.contains('has-custom'))), JSON.stringify(reloadedSnap.tuning));
+await settingsPage.click('#settings-btn');
+await sleep(200);
+check('После перезагрузки ползунки показывают сохранённые значения', (await settingsPage.locator('#setting-vortexSeconds').inputValue()) === '2' && (await settingsPage.locator('#setting-vortexMaxSpeed').inputValue()) === '1.2' && (await settingsPage.locator('#setting-damping').inputValue()) === '1.3');
+await settingsPage.click('#settings-reset');
+await sleep(250);
+check('Кнопка «Сбросить» возвращает значения по умолчанию', sameTuning((await getSnapshot(settingsPage)).state.tuning, defaultTuning) && !(await settingsPage.locator('#settings-btn').evaluate((el) => el.classList.contains('has-custom'))), JSON.stringify((await getSnapshot(settingsPage)).state.tuning));
+await settingsPage.click('#settings-close');
+await settingsPage.reload({ waitUntil: 'load' });
+await waitReady(settingsPage);
+check('Сброс настроек сохраняется после перезагрузки', sameTuning((await getSnapshot(settingsPage)).state.tuning, defaultTuning), JSON.stringify((await getSnapshot(settingsPage)).state.tuning));
+check('Страница настроек работает без ошибок и внешних запросов', settingsWire.log.errors.length === 0 && settingsWire.log.external.length === 0, settingsWire.log.errors.slice(0, 1).join(' | ') || 'ok');
+await settingsContext.close();
+
+/* ========================================================================== */
 /*                             МОБИЛЬНЫЙ КОНТЕКСТ (TAP, PINCH)                */
 /* ========================================================================== */
 
@@ -759,6 +878,22 @@ check('Мобильный контекст: DPR ограничен, включё
 check('Мобильный контекст: нет горизонтального переполнения и шар по центру', ms.dom.scrollWidth <= 391 && near(ms.metrics.center.x, 195, 1.2) && near(ms.metrics.center.y, 422, 1.2) && Math.abs(ms.metrics.globe.width / ms.metrics.globe.height - 1) < 0.025, `center ${round(ms.metrics.center.x, 1)},${round(ms.metrics.center.y, 1)}; circle ${round(ms.metrics.globe.width / ms.metrics.globe.height, 3)}`);
 check('Мобильный контекст: подсказка и док помещаются в ширину 390 px', ms.rects.hint.left >= -0.5 && ms.rects.hint.right <= 390.5 && ms.rects.dock.left >= 0 && ms.rects.dock.right <= 390.5, `hint ${round(ms.rects.hint.left, 1)}..${round(ms.rects.hint.right, 1)}, dock ${round(ms.rects.dock.left, 1)}..${round(ms.rects.dock.right, 1)}`);
 check('Мобильный контекст: композиция над доком', ms.bounds.bottom <= ms.rects.dock.top - 2, `bounds.bottom ${round(ms.bounds.bottom, 1)}, dock.top ${round(ms.rects.dock.top, 1)}`);
+await mpage.tap('#settings-btn');
+await sleep(220);
+const mSettingsPanel = await mpage.evaluate(() => {
+  const d = document.querySelector('#settings-dialog');
+  const r = d.getBoundingClientRect();
+  const scroll = d.querySelector('.settings-dialog__scroll');
+  return { open: d.open, left: r.left, top: r.top, right: r.right, bottom: r.bottom, w: innerWidth, h: innerHeight, fields: d.querySelectorAll('.setting__range').length, scrollable: scroll.scrollHeight > scroll.clientHeight };
+});
+check(
+  'На смартфоне настройки открываются, помещаются в экран и прокручиваются',
+  mSettingsPanel.open && mSettingsPanel.left >= 0 && mSettingsPanel.right <= mSettingsPanel.w + 0.5 && mSettingsPanel.top >= 0 && mSettingsPanel.bottom <= mSettingsPanel.h + 0.5 && mSettingsPanel.fields === 7 && mSettingsPanel.scrollable,
+  JSON.stringify(mSettingsPanel),
+);
+await mpage.tap('#settings-close');
+await sleep(220);
+check('После закрытия настроек смартфон снова управляет шаром', !(await getSnapshot(mpage)).state.settingsOpen);
 
 // Свайп одним пальцем.
 await touch(cdp, 'touchStart', [{ x: 190, y: 450 }]);

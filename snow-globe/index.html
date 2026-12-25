@@ -46,11 +46,30 @@
             <span class="brand__sub">зимняя сказка в стекле</span>
           </span>
         </div>
-        <div class="top-note">
-          <span class="top-note__spark" aria-hidden="true"></span>
-          <span>Рождественская миниатюра</span>
-          <span class="top-note__sep" aria-hidden="true">·</span>
-          <span>3D</span>
+        <div class="top-actions">
+          <div class="top-note">
+            <span class="top-note__spark" aria-hidden="true"></span>
+            <span>Рождественская миниатюра</span>
+            <span class="top-note__sep" aria-hidden="true">·</span>
+            <span>3D</span>
+          </div>
+          <button
+            id="settings-btn"
+            class="icon-btn settings-btn"
+            type="button"
+            aria-label="Открыть настройки снега"
+            aria-haspopup="dialog"
+            aria-controls="settings-dialog"
+            aria-expanded="false"
+            title="Настройки снега"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 7h9M17 7h3M4 17h3M11 17h9M4 12h3M11 12h9" />
+              <circle cx="15" cy="7" r="2" />
+              <circle cx="9" cy="12" r="2" />
+              <circle cx="9" cy="17" r="2" />
+            </svg>
+          </button>
         </div>
       </header>
 
@@ -111,6 +130,28 @@
           </svg>
         </button>
       </div>
+
+      <dialog id="settings-dialog" class="settings-dialog" aria-labelledby="settings-title">
+        <div class="settings-dialog__head">
+          <div>
+            <p class="settings-dialog__eyebrow">Тонкая настройка</p>
+            <h2 id="settings-title">Настройки снега</h2>
+          </div>
+          <button id="settings-close" class="icon-btn settings-dialog__close" type="button" aria-label="Закрыть настройки" title="Закрыть">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+              <path d="m6 6 12 12M18 6 6 18" />
+            </svg>
+          </button>
+        </div>
+        <div class="settings-dialog__scroll">
+          <p class="settings-dialog__lead">Двигайте ползунки — снег изменится сразу. Настройки сохраняются в этом браузере.</p>
+          <div id="settings-fields" class="settings-fields"></div>
+        </div>
+        <div class="settings-dialog__foot">
+          <button id="settings-reset" class="settings-reset" type="button">Сбросить</button>
+          <p>Изменения применяются сразу</p>
+        </div>
+      </dialog>
 
       <div id="loader" class="loader" role="status" aria-live="polite">
         <div class="loader__symbol" aria-hidden="true">

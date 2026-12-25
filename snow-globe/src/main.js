@@ -20,6 +20,8 @@ import { buildWorld } from './world.js';
 import { createSnow } from './snow.js';
 import { GlobeController } from './controls.js';
 import { rng } from './textures.js';
+import { loadSnowTuning } from './tuning.js';
+import { initSnowSettings } from './settings.js';
 
 const $ = (id) => document.getElementById(id);
 const app = $('app');
@@ -180,7 +182,8 @@ async function boot() {
   const world = buildWorld(scene, { lowPower, reducedMotion, anisotropy });
   mark('world');
   const snowCount = lowPower ? 720 : 960;
-  const snow = createSnow({ count: snowCount, reducedMotion, seed: 20261224 });
+  const initialTuning = loadSnowTuning();
+  const snow = createSnow({ count: snowCount, reducedMotion, seed: 20261224, tuning: initialTuning });
   world.stage.add(snow.group);
   mark('snow');
 
@@ -193,6 +196,10 @@ async function boot() {
     reducedMotion,
   });
   mark('controller');
+  const settingsPanel = initSnowSettings({
+    initial: initialTuning,
+    onChange: (next) => snow.setTuning(next),
+  });
 
   /* ------------------------- размер, DPR и адаптивное качество ------------------------ */
 
@@ -359,6 +366,7 @@ async function boot() {
     world,
     snow,
     controller,
+    settingsPanel,
     ui,
     reducedMotion,
     lowPower,
@@ -366,6 +374,7 @@ async function boot() {
     timings,
     shake: () => controller.triggerShake(),
     reset: () => controller.resetView(),
+    setTuning: (next) => snow.setTuning(next),
     setZoom: (z, sx = null, sy = null) => {
       controller.zoomAnim = null;
       let nx = 0;
@@ -404,6 +413,8 @@ async function boot() {
         gpuName,
         reducedMotion,
         counts: { snow: snow.getStats().count, garlandLights: world.tree.lightCount },
+        tuning: snow.getTuning(),
+        settingsOpen: settingsPanel?.isOpen?.() ?? false,
         zoom: controller.zoom,
         pan: { x: controller.panX, y: controller.panY },
         yaw: controller.yaw,

@@ -445,6 +445,8 @@ export class GlobeController {
     window.addEventListener('keydown', (e) => {
       const target = e.target;
       const tag = target && target.tagName ? target.tagName.toLowerCase() : '';
+      // Пока открыты настройки, клавиши работают только с ползунками и диалогом.
+      if (target?.closest?.('dialog[open]') || document.querySelector('dialog[open]')) return;
       if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
       if (e.code === 'Space') {
         if (tag === 'button' || tag === 'a') return;

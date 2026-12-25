@@ -44,6 +44,13 @@ await page.goto(url, { waitUntil: 'load' });
 await waitReady(page);
 await page.screenshot({ path: path.join(previewDir, 'desktop.png') });
 
+// Панель настроек снега: понятные ползунки и пояснения.
+await page.click('#settings-btn');
+await page.waitForTimeout(300);
+await page.screenshot({ path: path.join(previewDir, 'settings.png') });
+await page.click('#settings-close');
+await page.waitForTimeout(250);
+
 // Приближаемся к домику колесом мыши, как это сделает пользователь.
 await page.mouse.move(722, 498);
 await page.mouse.wheel(0, -260);

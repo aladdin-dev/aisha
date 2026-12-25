@@ -318,6 +318,48 @@ button {
   opacity: 0.45;
 }
 
+.top-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+  pointer-events: auto;
+}
+
+.top-actions .top-note {
+  margin-left: 0;
+}
+
+.settings-btn {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border: 1px solid rgba(213, 229, 248, 0.14);
+  background: rgba(6, 17, 30, 0.42);
+  color: #d7c4a3;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.settings-btn:hover {
+  color: var(--gold-2);
+  background: rgba(232, 191, 124, 0.13);
+  border-color: rgba(232, 191, 124, 0.42);
+}
+
+.settings-btn.has-custom::after {
+  content: '';
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--gold-2);
+  box-shadow: 0 0 8px rgba(255, 211, 141, 0.9);
+}
+
 /* ----------------------------- редакционный текст ---------------------------- */
 
 .intro {
@@ -739,6 +781,232 @@ h1 em {
 button:focus-visible {
   outline: 2px solid #ffe2ae;
   outline-offset: 3px;
+}
+
+/* ------------------------------ настройки снега ----------------------------- */
+
+.settings-dialog {
+  position: fixed;
+  inset: 16px 16px 16px auto;
+  width: min(388px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid rgba(232, 191, 124, 0.28);
+  border-radius: 24px;
+  color: var(--ink);
+  background: linear-gradient(180deg, rgba(16, 35, 54, 0.975) 0%, rgba(6, 16, 29, 0.985) 100%);
+  box-shadow:
+    0 30px 90px rgba(0, 0, 0, 0.56),
+    inset 0 1px 0 rgba(255, 255, 255, 0.09);
+  color-scheme: dark;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.settings-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.settings-dialog::backdrop {
+  background: rgba(1, 6, 12, 0.55);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+.settings-dialog__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  flex: none;
+  padding: 22px 22px 10px;
+}
+
+.settings-dialog__eyebrow {
+  margin: 0 0 7px;
+  color: var(--gold);
+  font-size: 8.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+
+.settings-dialog h2 {
+  margin: 0;
+  font-family: var(--display);
+  font-size: 31px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  color: #f7f0e1;
+}
+
+.settings-dialog__close {
+  width: 34px;
+  height: 34px;
+  margin-top: -2px;
+  border: 1px solid rgba(210, 230, 252, 0.11);
+  background: rgba(3, 11, 21, 0.32);
+  color: #bccbdc;
+}
+
+.settings-dialog__close:hover {
+  color: var(--gold-2);
+  background: rgba(233, 201, 146, 0.11);
+}
+
+.settings-dialog__scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 22px 4px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(232, 191, 124, 0.35) transparent;
+}
+
+.settings-dialog__lead {
+  margin: 0 0 4px;
+  color: #a8bbd0;
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+
+.settings-fields {
+  display: flex;
+  flex-direction: column;
+}
+
+.setting {
+  padding: 13px 0 12px;
+  border-top: 1px solid rgba(212, 229, 249, 0.09);
+}
+
+.setting:first-child {
+  border-top: 0;
+}
+
+.setting__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.setting__label {
+  color: #f3e9d7;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+}
+
+.setting__value {
+  flex: none;
+  color: #f1cf90;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.setting__range {
+  display: block;
+  width: 100%;
+  height: 22px;
+  margin: 7px 0 2px;
+  accent-color: var(--gold);
+  cursor: pointer;
+}
+
+.setting__range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 99px;
+  background: linear-gradient(90deg, rgba(232, 191, 124, 0.7), rgba(160, 182, 204, 0.28));
+}
+
+.setting__range::-webkit-slider-thumb {
+  width: 17px;
+  height: 17px;
+  margin-top: -6.5px;
+  border: 2px solid #2a1e12;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff0cc, #e8bf7c 60%, #c7944e);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.setting__range::-moz-range-track {
+  height: 4px;
+  border-radius: 99px;
+  background: linear-gradient(90deg, rgba(232, 191, 124, 0.7), rgba(160, 182, 204, 0.28));
+}
+
+.setting__range::-moz-range-thumb {
+  width: 15px;
+  height: 15px;
+  border: 2px solid #2a1e12;
+  border-radius: 50%;
+  background: #e8bf7c;
+}
+
+.setting__range:focus-visible {
+  outline: 2px solid #ffe2ae;
+  outline-offset: 4px;
+  border-radius: 8px;
+}
+
+.setting__hint {
+  margin: 0;
+  color: #91a7bd;
+  font-size: 10.5px;
+  line-height: 1.55;
+}
+
+.settings-dialog__foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+  padding: 13px 22px calc(15px + env(safe-area-inset-bottom));
+  border-top: 1px solid rgba(212, 229, 249, 0.1);
+  background: rgba(3, 10, 19, 0.34);
+}
+
+.settings-dialog__foot p {
+  margin: 0;
+  color: #8ea3b8;
+  font-size: 9.5px;
+  line-height: 1.45;
+}
+
+.settings-reset {
+  flex: none;
+  min-height: 34px;
+  padding: 0 14px;
+  border: 1px solid rgba(232, 191, 124, 0.3);
+  border-radius: 999px;
+  color: #f0dfc2;
+  background: rgba(232, 191, 124, 0.08);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+
+.settings-reset:hover {
+  border-color: rgba(232, 191, 124, 0.65);
+  background: rgba(232, 191, 124, 0.16);
+  color: #fff0d3;
 }
 
 /* ------------------------------- загрузка и сбой ----------------------------- */
@@ -1186,5 +1454,75 @@ button:focus-visible {
   .hint,
   .scene {
     transition-duration: 0.01ms !important;
+  }
+}
+
+/* --------------------------- настройки на смартфонах -------------------------- */
+
+@media (max-width: 700px) {
+  .top-actions {
+    margin-left: 0;
+    gap: 7px;
+  }
+
+  .settings-btn {
+    width: 34px;
+    height: 34px;
+  }
+
+  .settings-dialog {
+    inset: auto 8px calc(8px + env(safe-area-inset-bottom)) 8px;
+    width: auto;
+    max-height: min(82dvh, 680px);
+    border-radius: 24px;
+  }
+
+  .settings-dialog__head {
+    padding: 18px 18px 8px;
+  }
+
+  .settings-dialog h2 {
+    font-size: 28px;
+  }
+
+  .settings-dialog__scroll {
+    padding: 0 18px 4px;
+  }
+
+  .settings-dialog__foot {
+    padding: 11px 18px calc(12px + env(safe-area-inset-bottom));
+  }
+
+  .setting__label {
+    font-size: 11.5px;
+  }
+
+  .setting__hint {
+    font-size: 10px;
+  }
+}
+
+@media (max-height: 540px) {
+  .top-actions {
+    margin-left: auto;
+  }
+
+  .settings-dialog {
+    inset: 8px 8px 8px auto;
+    width: min(388px, calc(100vw - 16px));
+    max-height: calc(100dvh - 16px);
+    border-radius: 20px;
+  }
+
+  .settings-dialog__head {
+    padding: 14px 18px 6px;
+  }
+
+  .settings-dialog__scroll {
+    padding: 0 18px 4px;
+  }
+
+  .settings-dialog__foot {
+    padding: 9px 18px;
   }
 }
